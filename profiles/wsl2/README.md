@@ -29,6 +29,7 @@ Important differences from the macOS bundle:
 - no `.zsh`-only restore flow
 - no macOS `notify` app path in `config.toml`
 - no macOS Computer Use app payload
+- `computer-use` is not enabled in the restored WSL config because the available client is a macOS Mach-O app and fails with `Exec format error` on Linux/WSL
 - your repo-local `reviewpractice` skill is included as an imported personal skill so it works before you clone `interview-prep`
 
 What this restores in WSL2:
@@ -36,7 +37,7 @@ What this restores in WSL2:
 - enabled plugin skill payloads and plugin cache
 - the `sync-project-skills` helper
 - `~/.codex/bin` PATH setup for WSL shells
-- the `codexskip` alias
+- the `codexskip`, `codexs`, and `codexyolo` aliases
 - plugin-backed personal skill symlinks rebuilt under `~/.codex/skills`
 - imported `interview-prep__reviewpractice` skill copied into `~/.codex/skills`
 
@@ -74,4 +75,7 @@ Notes:
 - The restore script backs up any existing target files into `~/.codex-migration-backups/<timestamp>/`.
 - The config template rewrites `__HOME__` to your WSL home directory.
 - The imported `interview-prep__reviewpractice` skill is a copy, not a symlink to a repo checkout. If you later clone `interview-prep` in WSL and want the repo-linked version instead, remove `~/.codex/skills/interview-prep__reviewpractice` and rerun `sync-project-skills --projects-only`.
-- App-surface skills are still surface-dependent. This bundle includes `browser` and `computer-use` because they are part of your installed skill set, but whether they are actually usable depends on the Codex surface you run inside WSL2.
+- Current Codex uses `--dangerously-bypass-approvals-and-sandbox` instead of a `-yolo` flag. The restored `codexskip`, `codexs`, and `codexyolo` aliases all map to that behavior.
+- If `bwrap`/`bubblewrap` is not installed on `PATH`, Codex falls back to its bundled bubblewrap. Install the distro package if you want to suppress that warning.
+- `browser` stays enabled, but `computer-use` is intentionally left disabled in WSL because the bundled executable is macOS-only.
+- If `codex_apps` reports `token_invalidated`, your ChatGPT auth token is stale in the running session. Run `codex login` inside WSL2, then start a new Codex session.

@@ -28,19 +28,105 @@ copy_tree() {
   cp -a "$src"/. "$dst"/
 }
 
-append_if_missing() {
+sync_managed_block() {
   local file="$1"
-  local marker="$2"
-  local snippet="$3"
+  local start_marker="$2"
+  local end_marker="$3"
+  local snippet="$4"
+  local tmp_file
 
   touch "$file"
-  if grep -Fq "$marker" "$file"; then
-    log "shell snippet already present: $file"
+
+  if grep -Fq "$start_marker" "$file"; then
+    tmp_file="$(mktemp)"
+    awk \
+      -v start_marker="$start_marker" \
+      -v end_marker="$end_marker" \
+      -v snippet="$snippet" '
+        BEGIN {
+          in_block = 0
+          replaced = 0
+        }
+        index($0, start_marker) {
+          if (!replaced) {
+            print snippet
+            replaced = 1
+          }
+          in_block = 1
+          next
+        }
+        in_block && index($0, end_marker) {
+          in_block = 0
+          next
+        }
+        !in_block {
+          print
+        }
+        END {
+          if (!replaced) {
+            print snippet
+          }
+        }
+      ' "$file" > "$tmp_file"
+    mv "$tmp_file" "$file"
+    log "synced shell config: $file"
     return
   fi
 
   printf '\n%s\n' "$snippet" >> "$file"
   log "updated shell config: $file"
+}
+
+prune_legacy_codex_shell_snippet() {
+  local file="$1"
+  local tmp_file
+
+  [[ -e "$file" ]] || return 0
+  grep -Fq "# >>> codex helpers >>>" "$file" || return 0
+  grep -Fq "alias codexskip='codex --dangerously-bypass-approvals-and-sandbox'" "$file" || return 0
+
+  tmp_file="$(mktemp)"
+  awk '
+    BEGIN {
+      skip = 0
+    }
+    /^# Codex local helpers$/ {
+      getline line2
+      getline line3
+      getline line4
+      if (
+        line2 == "export PATH=\"$HOME/.codex/bin:$PATH\"" &&
+        line3 == "" &&
+        line4 == "# Codex: run without approvals or sandbox. Use only in trusted workspaces."
+      ) {
+        getline line5
+        if (line5 == "alias codexskip='\''codex --dangerously-bypass-approvals-and-sandbox'\''") {
+          skip = 1
+          next
+        }
+        print $0
+        print line2
+        print line3
+        print line4
+        print line5
+        next
+      }
+      print $0
+      print line2
+      print line3
+      print line4
+      next
+    }
+    skip {
+      skip = 0
+      next
+    }
+    {
+      print
+    }
+  ' "$file" > "$tmp_file"
+  mv "$tmp_file" "$file"
+  log "pruned legacy shell snippet: $file"
 }
 
 mkdir -p \
@@ -68,6 +154,7 @@ sed "s|__HOME__|$home_escaped|g" \
   "$payload_dir/.codex/config.toml.template" \
   > "$HOME/.codex/config.toml"
 log "installed: $HOME/.codex/config.toml"
+log "note: computer-use is left disabled in WSL because the bundled client is macOS-only"
 
 copy_tree "$payload_dir/.codex/bin" "$HOME/.codex/bin"
 copy_tree "$payload_dir/.codex/plugins/cache" "$HOME/.codex/plugins/cache"
@@ -91,10 +178,12 @@ fi
 
 shell_snippet_path="$bundle_dir/shell/codex-shell-snippet.sh"
 shell_snippet="$(<"$shell_snippet_path")"
-append_if_missing "$HOME/.bashrc" 'alias codexskip=' "$shell_snippet"
+prune_legacy_codex_shell_snippet "$HOME/.bashrc"
+sync_managed_block "$HOME/.bashrc" '# >>> codex helpers >>>' '# <<< codex helpers <<<' "$shell_snippet"
 
 if [[ -e "$HOME/.zshrc" ]]; then
-  append_if_missing "$HOME/.zshrc" 'alias codexskip=' "$shell_snippet"
+  prune_legacy_codex_shell_snippet "$HOME/.zshrc"
+  sync_managed_block "$HOME/.zshrc" '# >>> codex helpers >>>' '# <<< codex helpers <<<' "$shell_snippet"
 fi
 
 if grep -qi microsoft /proc/version 2>/dev/null; then
@@ -107,6 +196,13 @@ if ! command -v codex >/dev/null 2>&1; then
   log "note: codex CLI not found in PATH"
   log "install it inside WSL2 with: npm i -g @openai/codex"
 fi
+
+if ! command -v bwrap >/dev/null 2>&1 && ! command -v bubblewrap >/dev/null 2>&1; then
+  log "note: bubblewrap is not installed system-wide; Codex will use its bundled bubblewrap"
+  log "install it in Ubuntu/Debian with: sudo apt install bubblewrap"
+fi
+
+log "if codex_apps reports token_invalidated, run 'codex login' inside WSL2 and start a new Codex session"
 
 log
 log "restore complete"

@@ -49,9 +49,6 @@ enabled = true
 [plugins."review@umputun-cc-thingz"]
 enabled = true
 
-[plugins."computer-use@openai-bundled"]
-enabled = true
-
 [plugins."browser@openai-bundled"]
 enabled = true
 

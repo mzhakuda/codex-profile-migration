@@ -110,6 +110,9 @@ created=0
 updated=0
 skipped=0
 found=0
+pruned=0
+
+declare -A desired_plugin_links=()
 
 link_skill() {
   local link_name="$1"
@@ -182,22 +185,42 @@ sync_plugin_skills() {
     plugin_name="$(basename "$plugin_dir")"
     marketplace_name="$(basename "$marketplace_dir")"
     link_name="plugin__$(slugify "$marketplace_name")__$(slugify "$plugin_name")__$(slugify "$skill_name")"
+    desired_plugin_links["$link_name"]=1
     link_skill "$link_name" "$skill_dir"
   done < <(find "$plugin_cache" -path '*/skills/*/SKILL.md' -type f -print 2>/dev/null | sort)
+}
+
+prune_plugin_skills() {
+  while IFS= read -r link; do
+    link_name="$(basename "$link")"
+    if [[ -n "${desired_plugin_links[$link_name]:-}" ]]; then
+      continue
+    fi
+
+    if [[ "$dry_run" == 1 ]]; then
+      log "would remove stale plugin symlink: $link"
+    else
+      rm "$link"
+      log "removed stale plugin symlink: $link"
+    fi
+    pruned=$((pruned + 1))
+  done < <(find "$global_skills" -maxdepth 1 -type l -name 'plugin__*' -print 2>/dev/null | sort)
 }
 
 case "$mode" in
   all)
     sync_project_skills
     sync_plugin_skills
+    prune_plugin_skills
     ;;
   projects)
     sync_project_skills
     ;;
   plugins)
     sync_plugin_skills
+    prune_plugin_skills
     ;;
 esac
 
-log "done: found=$found created=$created updated=$updated skipped=$skipped"
+log "done: found=$found created=$created updated=$updated skipped=$skipped pruned=$pruned"
 log "note: open a new Codex session after adding skills so the active skill list refreshes."
