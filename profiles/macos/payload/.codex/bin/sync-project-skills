@@ -1,0 +1,203 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+projects_root="${PROJECTS_ROOT:-$HOME/src/projects}"
+global_skills="${CODEX_SKILLS_DIR:-$HOME/.codex/skills}"
+plugin_cache="${CODEX_PLUGIN_CACHE:-$HOME/.codex/plugins/cache}"
+mode="all"
+
+usage() {
+  cat <<'EOF'
+Usage:
+  sync-project-skills [--dry-run] [--clean] [--root PATH] [--projects-only] [--plugins-only]
+
+Find project-local Codex skills under:
+  $PROJECTS_ROOT/*/.codex/skills/*/SKILL.md
+
+Find installed plugin skills under:
+  ~/.codex/plugins/cache/*/*/*/skills/*/SKILL.md
+
+and expose them globally as symlinks under:
+  ~/.codex/skills/<project>__<skill>
+  ~/.codex/skills/plugin__<marketplace>__<plugin>__<skill>
+
+Options:
+  --dry-run     Print actions without changing files
+  --clean       Remove broken symlinks created by this script
+  --root PATH   Override projects root for this run
+  --projects-only
+                Sync only project-local skills
+  --plugins-only
+                Sync only installed plugin skills
+
+Examples:
+  sync-project-skills
+  sync-project-skills --dry-run
+  sync-project-skills --plugins-only
+  sync-project-skills --root ~/work
+EOF
+}
+
+log() {
+  printf '%s\n' "$*"
+}
+
+die() {
+  printf 'error: %s\n' "$*" >&2
+  exit 1
+}
+
+slugify() {
+  printf '%s' "$1" \
+    | tr '[:upper:]' '[:lower:]' \
+    | sed -E 's/[^a-z0-9._-]+/-/g; s/^-+//; s/-+$//'
+}
+
+dry_run=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --dry-run)
+      dry_run=1
+      shift
+      ;;
+    --clean)
+      mode="clean"
+      shift
+      ;;
+    --projects-only)
+      mode="projects"
+      shift
+      ;;
+    --plugins-only)
+      mode="plugins"
+      shift
+      ;;
+    --root)
+      [[ $# -ge 2 ]] || die "--root requires a path"
+      projects_root="${2/#\~/$HOME}"
+      shift 2
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      die "unknown argument: $1"
+      ;;
+  esac
+done
+
+mkdir -p "$global_skills"
+
+if [[ "$mode" == "clean" ]]; then
+  removed=0
+  while IFS= read -r link; do
+    if [[ ! -e "$link" ]]; then
+      if [[ "$dry_run" == 1 ]]; then
+        log "would remove broken symlink: $link"
+      else
+        rm "$link"
+        log "removed broken symlink: $link"
+      fi
+      removed=$((removed + 1))
+    fi
+  done < <(find "$global_skills" -maxdepth 1 -type l \( -name '*__*' -o -name 'plugin__*' \) -print 2>/dev/null | sort)
+  log "clean complete: $removed broken link(s)"
+  exit 0
+fi
+
+created=0
+updated=0
+skipped=0
+found=0
+
+link_skill() {
+  local link_name="$1"
+  local skill_dir="$2"
+  local link_path="$global_skills/$link_name"
+
+  found=$((found + 1))
+
+  if [[ -L "$link_path" ]]; then
+    current_target="$(readlink "$link_path")"
+    if [[ "$current_target" == "$skill_dir" ]]; then
+      log "ok: $link_name -> $skill_dir"
+      skipped=$((skipped + 1))
+      return
+    fi
+    if [[ "$dry_run" == 1 ]]; then
+      log "would update: $link_name -> $skill_dir (was $current_target)"
+    else
+      ln -sfn "$skill_dir" "$link_path"
+      log "updated: $link_name -> $skill_dir"
+    fi
+    updated=$((updated + 1))
+    return
+  fi
+
+  if [[ -e "$link_path" ]]; then
+    log "skip: $link_name already exists and is not a symlink: $link_path"
+    skipped=$((skipped + 1))
+    return
+  fi
+
+  if [[ "$dry_run" == 1 ]]; then
+    log "would create: $link_name -> $skill_dir"
+  else
+    ln -s "$skill_dir" "$link_path"
+    log "created: $link_name -> $skill_dir"
+  fi
+  created=$((created + 1))
+}
+
+sync_project_skills() {
+  [[ -d "$projects_root" ]] || die "projects root not found: $projects_root"
+
+  while IFS= read -r skill_file; do
+  found=$((found + 1))
+  skill_dir="$(dirname "$skill_file")"
+  skill_name="$(basename "$skill_dir")"
+  project_dir="$(dirname "$(dirname "$(dirname "$skill_dir")")")"
+  project_name="$(basename "$project_dir")"
+  link_name="$(slugify "$project_name")__$(slugify "$skill_name")"
+    found=$((found - 1))
+    link_skill "$link_name" "$skill_dir"
+  done < <(find "$projects_root" -path '*/.codex/skills/*/SKILL.md' -type f -print 2>/dev/null | sort)
+}
+
+sync_plugin_skills() {
+  [[ -d "$plugin_cache" ]] || return 0
+
+  while IFS= read -r skill_file; do
+    skill_dir="$(dirname "$skill_file")"
+    skill_name="$(basename "$skill_dir")"
+
+    # Path shape:
+    # ~/.codex/plugins/cache/<marketplace>/<plugin>/<version>/skills/<skill>/SKILL.md
+    skills_dir="$(dirname "$skill_dir")"
+    version_dir="$(dirname "$skills_dir")"
+    plugin_dir="$(dirname "$version_dir")"
+    marketplace_dir="$(dirname "$plugin_dir")"
+
+    plugin_name="$(basename "$plugin_dir")"
+    marketplace_name="$(basename "$marketplace_dir")"
+    link_name="plugin__$(slugify "$marketplace_name")__$(slugify "$plugin_name")__$(slugify "$skill_name")"
+    link_skill "$link_name" "$skill_dir"
+  done < <(find "$plugin_cache" -path '*/skills/*/SKILL.md' -type f -print 2>/dev/null | sort)
+}
+
+case "$mode" in
+  all)
+    sync_project_skills
+    sync_plugin_skills
+    ;;
+  projects)
+    sync_project_skills
+    ;;
+  plugins)
+    sync_plugin_skills
+    ;;
+esac
+
+log "done: found=$found created=$created updated=$updated skipped=$skipped"
+log "note: open a new Codex session after adding skills so the active skill list refreshes."

@@ -1,0 +1,104 @@
+personality = "pragmatic"
+
+notify = ["__HOME__/.codex/computer-use/Codex Computer Use.app/Contents/SharedSupport/SkyComputerUseClient.app/Contents/MacOS/SkyComputerUseClient", "turn-ended"]
+model = "gpt-5.4"
+model_reasoning_effort = "xhigh"
+
+model_verbosity = "medium"
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+model_context_window = 1000000
+model_auto_compact_token_limit = 500000
+project_doc_max_bytes = 65536
+tool_output_token_limit = 12000
+service_tier = "fast"
+
+[sandbox_workspace_write]
+network_access = true
+
+[marketplaces.openai-bundled]
+last_updated = "2026-05-18T10:55:45Z"
+source_type = "local"
+source = "__HOME__/.codex/.tmp/bundled-marketplaces/openai-bundled"
+
+[marketplaces.openai-primary-runtime]
+last_updated = "2026-05-16T05:33:47Z"
+source_type = "local"
+source = "__HOME__/.cache/codex-runtimes/codex-primary-runtime/plugins/openai-primary-runtime"
+
+[marketplaces.umputun-cc-thingz]
+last_updated = "2026-05-18T19:09:37Z"
+last_revision = "e2478e204403953707e307bf490a1e54e99adbce"
+source_type = "git"
+source = "https://github.com/umputun/cc-thingz.git"
+
+[plugins."documents@openai-primary-runtime"]
+enabled = true
+
+[plugins."spreadsheets@openai-primary-runtime"]
+enabled = true
+
+[plugins."presentations@openai-primary-runtime"]
+enabled = true
+
+[plugins."brainstorm@umputun-cc-thingz"]
+enabled = true
+
+[plugins."planning@umputun-cc-thingz"]
+enabled = true
+
+[plugins."review@umputun-cc-thingz"]
+enabled = true
+
+[plugins."computer-use@openai-bundled"]
+enabled = true
+
+[plugins."browser@openai-bundled"]
+enabled = true
+
+[features]
+memories = true
+terminal_resize_reflow = true
+
+[memories]
+generate_memories = true
+use_memories = true
+
+[projects."__HOME__"]
+trust_level = "trusted"
+
+[projects."__HOME__/src/projects/interview-prep"]
+trust_level = "trusted"
+
+[projects."__HOME__/Documents/Codex/2026-05-16/is-it-possible-to-from-spotify"]
+trust_level = "trusted"
+
+[projects."__HOME__/Documents/Codex/2026-05-16/256-claude-code-1kk"]
+trust_level = "trusted"
+
+[projects."__HOME__/Documents/Codex/2026-05-16/can-you-work-with-local-apple"]
+trust_level = "trusted"
+
+[projects."__HOME__/Documents/Codex/2026-05-16/hello"]
+trust_level = "trusted"
+
+[projects."__HOME__/src/projects/interview-extractor"]
+trust_level = "trusted"
+
+[projects."__HOME__/Documents/Codex/2026-05-17/how-to-sort-rune-slices-in"]
+trust_level = "trusted"
+
+[projects."__HOME__/Documents/Codex/2026-05-17/gmp-model-in-golang-ardan-labs"]
+trust_level = "trusted"
+
+[projects."__HOME__/Documents/Codex/2026-05-18/tap-windows"]
+trust_level = "trusted"
+
+[projects."__HOME__/Documents/Codex/2026-05-18/fortivpn-remote-computer-remote-computer-using"]
+trust_level = "trusted"
+
+[projects."__HOME__/Documents/Codex/2026-05-19/i-want-to-set-up-another"]
+trust_level = "trusted"
+
+[tui.model_availability_nux]
+"gpt-5.5" = 4

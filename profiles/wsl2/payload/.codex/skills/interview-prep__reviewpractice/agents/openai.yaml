@@ -1,0 +1,4 @@
+interface:
+  display_name: "Review Practice"
+  short_description: "Check live-coding practice tasks"
+  default_prompt: "Use $reviewpractice to check a live-coding practice task in this vault."
